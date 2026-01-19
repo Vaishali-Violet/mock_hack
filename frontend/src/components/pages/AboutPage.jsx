@@ -51,10 +51,10 @@ export default function AboutPage() {
                                             <Shield className="w-8 h-8 text-accentmintgreen flex-shrink-0 mt-1" />
                                             <div>
                                                 <h3 className="font-heading text-lg font-bold text-primary-foreground uppercase mb-2">
-                                                    Privacy First
+                                                    Secure Architecture
                                                 </h3>
                                                 <p className="font-paragraph text-sm text-primary-foreground/70">
-                                                    Secure backend processing with encryption
+                                                    Streaming processing without disk persistence
                                                 </p>
                                             </div>
                                         </div>
@@ -62,10 +62,10 @@ export default function AboutPage() {
                                             <Zap className="w-8 h-8 text-accentmintgreen flex-shrink-0 mt-1" />
                                             <div>
                                                 <h3 className="font-heading text-lg font-bold text-primary-foreground uppercase mb-2">
-                                                    Fast Processing
+                                                    High Performance
                                                 </h3>
                                                 <p className="font-paragraph text-sm text-primary-foreground/70">
-                                                    Parallel chunk processing for large files
+                                                    Parallel chunking for millions of rows
                                                 </p>
                                             </div>
                                         </div>
@@ -73,10 +73,10 @@ export default function AboutPage() {
                                             <Eye className="w-8 h-8 text-accentmintgreen flex-shrink-0 mt-1" />
                                             <div>
                                                 <h3 className="font-heading text-lg font-bold text-primary-foreground uppercase mb-2">
-                                                    Transparent Results
+                                                    Data Minimization
                                                 </h3>
                                                 <p className="font-paragraph text-sm text-primary-foreground/70">
-                                                    Detailed reports and analytics
+                                                    Aligned with privacy regulations
                                                 </p>
                                             </div>
                                         </div>
@@ -100,20 +100,20 @@ export default function AboutPage() {
                             <Card className="bg-primary border-0 p-8">
                                 <Database className="w-12 h-12 text-accentmintgreen mb-6" />
                                 <h3 className="font-heading text-2xl font-bold text-primary-foreground uppercase mb-4">
-                                    Pattern Recognition
+                                    High-Speed Detection
                                 </h3>
                                 <p className="font-paragraph text-sm text-primary-foreground/80 leading-relaxed">
-                                    Advanced regex patterns for accurate detection of Aadhaar, PAN, credit cards, phone numbers, and email addresses with validation algorithms.
+                                    Optimized regex patterns and validation logic designed to scan identifying fields in large datasets with minimal latency.
                                 </p>
                             </Card>
 
                             <Card className="bg-secondary border-0 p-8">
                                 <Lock className="w-12 h-12 text-accentmintgreen mb-6" />
                                 <h3 className="font-heading text-2xl font-bold text-primary-foreground uppercase mb-4">
-                                    Secure Masking
+                                    Transient Processing
                                 </h3>
                                 <p className="font-paragraph text-sm text-primary-foreground/80 leading-relaxed">
-                                    Intelligent data masking that preserves data structure while protecting sensitive information through strategic redaction.
+                                    In-memory data masking ensures that sensitive PII is redacted during the stream and never written to disk in its raw form.
                                 </p>
                             </Card>
 

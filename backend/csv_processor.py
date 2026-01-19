@@ -1,15 +1,20 @@
 import pandas as pd
 from concurrent.futures import ThreadPoolExecutor
 from pii_masker import mask_value_only, mask_pii
+from utils.crypto import encrypt_value
 import re
 
 
-def process_chunk(chunk):
+def process_chunk(chunk, masked_types=None, processing_mode='mask', original_filename=''):
     """Process a single chunk of CSV data"""
-    return chunk.map(mask_value_only)
+    if processing_mode == 'encrypt':
+        # For encryption, we need to pass the filename for key derivation
+        # We wrap the map lambda to handle the encryption logic
+        return chunk.map(lambda x: mask_value_only(x, masked_types, mode='encrypt', filename=original_filename))
+    return chunk.map(lambda x: mask_value_only(x, masked_types))
 
 
-def process_csv_in_chunks(input_path, output_path, chunk_size=10000):
+def process_csv_in_chunks(input_path, output_path, chunk_size=10000, masked_types=None, processing_mode='mask', original_filename=''):
     """
     Process CSV file in chunks and append to a single output file.
     """
@@ -17,7 +22,7 @@ def process_csv_in_chunks(input_path, output_path, chunk_size=10000):
     executor = ThreadPoolExecutor(max_workers=4)
     
     for chunk in pd.read_csv(input_path, chunksize=chunk_size):
-        future = executor.submit(process_chunk, chunk)
+        future = executor.submit(process_chunk, chunk, masked_types, processing_mode, original_filename)
         masked_chunk = future.result()
         
         masked_chunk.to_csv(
@@ -31,7 +36,7 @@ def process_csv_in_chunks(input_path, output_path, chunk_size=10000):
     executor.shutdown(wait=True)
 
 
-def process_csv_split(input_path, output_dir, file_id, chunk_size=200):
+def process_csv_split(input_path, output_dir, file_id, chunk_size=200, masked_types=None, processing_mode='mask', original_filename=''):
     """
     Process CSV file and save each chunk as a separate file.
     Returns list of generated filenames.
@@ -60,7 +65,7 @@ def process_csv_split(input_path, output_dir, file_id, chunk_size=200):
     first_chunk = True
     for chunk in pd.read_csv(input_path, chunksize=chunk_size):
         # mask data
-        processed_chunk = process_chunk(chunk)
+        processed_chunk = process_chunk(chunk, masked_types, processing_mode, original_filename)
         
         # 1. Save separately (async)
         future = executor.submit(save_chunk, processed_chunk, chunk_index)
@@ -86,7 +91,7 @@ def process_csv_split(input_path, output_dir, file_id, chunk_size=200):
     return generated_files, merged_filename
 
 
-def detect_pii_in_file(file_path):
+def detect_pii_in_file(file_path, masked_types=None):
     """
     Scan file and return all PII detections with line numbers.
     Used for generating the detection report.
@@ -103,6 +108,10 @@ def detect_pii_in_file(file_path):
                 (r"\b[A-Z]{5}[0-9]{4}[A-Z]\b", "PAN"),
                 (r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", "Credit Card"),
             ]
+            
+            # Filter patterns if masked_types is provided
+            if masked_types:
+                patterns = [p for p in patterns if p[1] in masked_types]
             
             for pattern, pii_type in patterns:
                 for match in re.finditer(pattern, line):

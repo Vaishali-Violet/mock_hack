@@ -3,3 +3,5 @@ uvicorn==0.29.0
 pandas==2.2.1
 python-multipart==0.0.9
 polars==1.22.0
+cryptography
+

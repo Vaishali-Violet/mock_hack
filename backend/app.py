@@ -62,12 +62,15 @@ async def analyze_csv(file: UploadFile = File(...)):
 
 
 from fastapi import Form, Body
+from typing import List, Optional
 
 @app.post("/mask-split")
 async def mask_split(
     file_id: str = Body(...), 
     chunk_size: int = Body(...),
-    original_filename: str = Body(...)
+    original_filename: str = Body(...),
+    masked_types: Optional[List[str]] = Body(None),
+    processing_mode: str = Body('mask')
 ):
     """
     Process a previously uploaded (analyzed) file in chunks and return separate files.
@@ -81,7 +84,7 @@ async def mask_split(
         from csv_processor import process_csv_split
         
         # Process and split
-        split_files, merged_file = process_csv_split(input_path, OUTPUT_DIR, file_id, chunk_size)
+        split_files, merged_file = process_csv_split(input_path, OUTPUT_DIR, file_id, chunk_size, masked_types, processing_mode, original_filename)
         
         return {
             "success": True,
@@ -109,7 +112,11 @@ async def mask_split(
             os.remove(input_path)
 
 @app.post("/mask")
-async def mask_csv(file: UploadFile = File(...)):
+async def mask_csv(
+    file: UploadFile = File(...),
+    masked_types: Optional[str] = Form(None),
+    processing_mode: str = Form('mask')
+):
     """
     Legacy/Simple endpoint: Upload a CSV file and mask all PII data into one file.
     """
@@ -132,11 +139,14 @@ async def mask_csv(file: UploadFile = File(...)):
         # Get file size
         file_size = os.path.getsize(input_path)
         
+        # Parse masked_types if provided
+        masked_types_list = masked_types.split(",") if masked_types else None
+
         # Detect PII before masking
-        detections = detect_pii_in_file(input_path)
+        detections = detect_pii_in_file(input_path, masked_types_list)
         
         # Process and mask the CSV
-        process_csv_in_chunks(input_path, output_path)
+        process_csv_in_chunks(input_path, output_path, masked_types=masked_types_list, processing_mode=processing_mode, original_filename=file.filename)
         
         return {
             "success": True,

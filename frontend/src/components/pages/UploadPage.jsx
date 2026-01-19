@@ -1,8 +1,10 @@
-import { useState, useCallback } from 'react'
+import { useEffect, useState, useCallback } from 'react'
+import { useSelector, useDispatch } from 'react-redux'
+import { setFile, setProcessing, setAnalysisResult, toggleDetection, resetUploadState, setProcessingMode, setChunkSize } from '../../store/uploadSlice'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
     Upload, FileText, Shield, Lock,
-    CheckCircle, Trash, Zap, Loader2, Sparkles, Phone, CreditCard, User, MapPin, Mail, X
+    CheckCircle, Trash, Zap, Loader2, Sparkles, Phone, CreditCard, User, MapPin, Mail, X, CloudUpload, Settings2
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -30,11 +32,11 @@ const fileSchema = z.object({
 })
 
 const detectionTypes = [
-    { icon: Shield, label: "Aadhaar Number", enabled: true },
-    { icon: Mail, label: "Email ID", enabled: true },
-    { icon: FileText, label: "PAN Number", enabled: true },
-    { icon: CreditCard, label: "Credit Card Number", enabled: true },
-    { icon: Phone, label: "Phone", enabled: true },
+    { icon: Shield, label: "Aadhaar Number", type: "Aadhaar", enabled: true },
+    { icon: Mail, label: "Email Addresses", type: "Email", enabled: true },
+    { icon: FileText, label: "PAN Number", type: "PAN", enabled: true },
+    { icon: CreditCard, label: "Credit Cards", type: "Credit Card", enabled: true },
+    { icon: Phone, label: "Phone Numbers", type: "Phone", enabled: true },
 ];
 
 const securityFeatures = [
@@ -45,18 +47,17 @@ const securityFeatures = [
 
 export default function UploadPage() {
     const navigate = useNavigate()
-    const [file, setFile] = useState(null)
+    const dispatch = useDispatch()
+
+    // Redux State
+    const uploadState = useSelector((state) => state.upload)
+    const { file, processing, analysisResult, detections, chunkSize, mode } = uploadState || {};
+
+    // Local UI state for hydration/drag
     const [dragActive, setDragActive] = useState(false)
-    const [processing, setProcessing] = useState(false)
-    const [analysisResult, setAnalysisResult] = useState(null)
-    const [chunkSize, setChunkSize] = useState(10000)
-    const [detections, setDetections] = useState(
-        detectionTypes.map((d) => ({ ...d, enabled: true }))
-    );
 
     // Form hooks
-    const { formState: { errors }, setError, clearErrors } = useForm({
-        resolver: zodResolver(fileSchema),
+    const { formState: { errors }, setError, clearErrors, register } = useForm({
     })
 
     // Drag & Drop Handlers
@@ -91,17 +92,17 @@ export default function UploadPage() {
         const result = fileSchema.safeParse({ file: selectedFile })
         if (!result.success) {
             setError('file', { message: result.error.errors[0].message })
-            setFile(null)
+            dispatch(setFile(null))
             toast.error(result.error.errors[0].message)
             return
         }
-        setFile(selectedFile)
+        dispatch(setFile(selectedFile))
 
         // Analyze file immediately
         try {
             toast.info('Analyzing file structure...')
             const analysis = await analyzeCsv(selectedFile)
-            setAnalysisResult(analysis)
+            dispatch(setAnalysisResult(analysis))
             toast.success(`Analysis complete: ${analysis.rowCount} rows detected`)
         } catch (error) {
             console.error('Analysis failed', error)
@@ -114,16 +115,21 @@ export default function UploadPage() {
             toast.error('Please select a file to upload')
             return
         }
-        setProcessing(true)
+        dispatch(setProcessing(true))
         try {
             await new Promise(r => setTimeout(r, 1000))
 
             let result;
 
+            // Get enabled detection types
+            const enabledTypes = detections
+                .filter(d => d.enabled)
+                .map(d => d.type);
+
             // Check if we should use split processing
             if (analysisResult && analysisResult.rowCount > 100) {
                 // Split processing
-                const response = await maskSplit(analysisResult.fileId, chunkSize, file.name)
+                const response = await maskSplit(analysisResult.fileId, chunkSize, file.name, enabledTypes, mode)
                 result = {
                     mode: 'split',
                     files: response.files,
@@ -132,15 +138,18 @@ export default function UploadPage() {
                     analysisSkipped: response.analysisSkipped,
                     detections: response.detections || [],
                     fileSize: response.fileSize,
-                    originalName: file.name
+                    originalName: file.name,
+                    enabledTypes: enabledTypes // Store for results page if needed
                 }
             } else {
                 // Standard processing
-                result = await maskCsv(file)
+                result = await maskCsv(file, enabledTypes, mode)
+                result.enabledTypes = enabledTypes
             }
 
             sessionStorage.setItem('detectionResults', JSON.stringify({
                 ...result,
+                processingMode: mode,
                 uploadDate: new Date().toISOString()
             }))
 
@@ -148,46 +157,73 @@ export default function UploadPage() {
             navigate('/results')
         } catch (err) {
             console.error('Upload error:', err)
-            toast.error('Processing failed. Please try again.')
+            const errorMessage = err.response?.data?.detail || 'Processing failed. Please try again.';
+            toast.error(errorMessage)
         } finally {
-            setProcessing(false)
+            dispatch(setProcessing(false))
         }
     }
 
-    const toggleDetection = (index) => {
-        setDetections((prev) =>
-            prev.map((d, i) => (i === index ? { ...d, enabled: !d.enabled } : d))
-        );
+    const handleToggleDetection = (index) => {
+        dispatch(toggleDetection(index))
     };
 
-    const removeFile = (e) => {
+    const removeFileHandler = (e) => {
         e.stopPropagation();
-        setFile(null);
-        setAnalysisResult(null);
+        dispatch(setFile(null));
+        dispatch(setAnalysisResult(null));
     };
 
     return (
         <div className="min-h-screen flex flex-col bg-background">
             <Header />
 
-            <main className="flex-1 pt-32 pb-24 relative z-10 px-6">
-                <div className="container-narrow">
+            <main className="flex-1 pt-40 pb-32 relative z-10 px-2 sm:px-4">
+                <div className="max-w-3xl mx-auto w-full">
                     <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true }}
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
                         transition={{ duration: 0.5 }}
                         className="space-y-8"
                     >
-                        {/* 1. Upload Section Card */}
-                        <div className="glass-card p-10">
-                            <div className="text-center mb-8">
-                                <h2 className="font-heading text-2xl font-bold text-white mb-2">Upload File</h2>
-                                <p className="font-paragraph text-gray-400">Drag and drop your CSV or TXT file to begin PII masking</p>
-                            </div>
+                        {/* 1. Upload Section - Redesigned to be separate with dashed border */}
+                        <div className="text-center pt-8 pb-4">
+                            <CloudUpload className="w-20 h-20 text-teal-500 mx-auto mb-6" />
+                            <h2 className="font-heading text-4xl font-bold text-white mb-4">Drop your CSV file here</h2>
+                            <p className="font-paragraph text-xl text-gray-400">or click to browse</p>
+                        </div>
 
+                        <div className="flex justify-center mb-8">
+                            <div className="bg-white/5 p-1 rounded-xl flex items-center border border-white/10">
+                                <button
+                                    type="button"
+                                    onClick={() => dispatch(setProcessingMode('mask'))}
+                                    className={`px-8 py-3 rounded-lg text-sm font-bold transition-all duration-300 ${mode === 'mask'
+                                        ? 'bg-teal-500 text-black shadow-lg shadow-teal-500/20'
+                                        : 'text-gray-400 hover:text-white'
+                                        }`}
+                                >
+                                    Masking
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => dispatch(setProcessingMode('encrypt'))}
+                                    className={`px-8 py-3 rounded-lg text-sm font-bold transition-all duration-300 ${mode === 'encrypt'
+                                        ? 'bg-purple-500 text-black shadow-lg shadow-purple-500/20'
+                                        : 'text-gray-400 hover:text-white'
+                                        }`}
+                                >
+                                    Encryption
+                                </button>
+                            </div>
+                        </div>
+
+                        <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="w-full">
                             <div
-                                className={`upload-zone text-center relative ${dragActive ? "border-primary bg-primary/5" : ""}`}
+                                className={`border-3 border-dashed rounded-3xl p-20 transition-all duration-300 w-full ${dragActive
+                                    ? (mode === 'encrypt' ? "border-purple-500 bg-purple-500/5" : "border-teal-500 bg-teal-500/5")
+                                    : (mode === 'encrypt' ? "border-purple-500/30 hover:border-purple-500/50 hover:bg-purple-500/5" : "border-teal-500/30 hover:border-teal-500/50 hover:bg-teal-500/5")
+                                    }`}
                                 onDragEnter={handleDrag}
                                 onDragLeave={handleDrag}
                                 onDragOver={handleDrag}
@@ -197,6 +233,7 @@ export default function UploadPage() {
                                 <input
                                     type="file"
                                     id="file-upload"
+                                    {...register('file')}
                                     className="hidden"
                                     accept=".csv,.txt"
                                     onChange={handleFileChange}
@@ -205,164 +242,126 @@ export default function UploadPage() {
                                 <AnimatePresence mode='wait'>
                                     {file ? (
                                         <motion.div
-                                            initial={{ opacity: 0, scale: 0.9 }}
-                                            animate={{ opacity: 1, scale: 1 }}
-                                            exit={{ opacity: 0, scale: 0.9 }}
-                                            className="py-4"
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            exit={{ opacity: 0, y: -10 }}
+                                            className="text-center"
                                         >
-                                            <div className="mx-auto mb-4 icon-box">
-                                                <FileText className="w-5 h-5 text-primary" />
-                                            </div>
-                                            <h3 className="font-heading text-xl font-bold text-white mb-2">{file.name}</h3>
-                                            <p className="font-paragraph text-muted-foreground mb-4">
-                                                {(file.size / 1024).toFixed(2)} KB • {analysisResult?.rowCount || '...'} Rows
-                                            </p>
-
-                                            {analysisResult && analysisResult.rowCount > 100 && (
-                                                <div className="mb-6 p-4 rounded-xl bg-orange-500/10 border border-orange-500/20 max-w-sm mx-auto">
-                                                    <div className="flex items-center justify-center gap-2 text-orange-400 mb-3">
-                                                        <Loader2 className="w-4 h-4" />
-                                                        <span className="text-sm font-bold uppercase tracking-wide">Large File Detected</span>
-                                                    </div>
-                                                    <label className="block text-sm text-gray-400 mb-2">Chunk Size (Rows per file):</label>
-                                                    <input
-                                                        type="number"
-                                                        value={chunkSize}
-                                                        onChange={(e) => setChunkSize(Number(e.target.value))}
-                                                        className="bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-white w-24 text-center focus:border-primary outline-none transition-colors"
-                                                    />
-                                                    <p className="text-xs text-gray-500 mt-2">
-                                                        Processing in ~{Math.ceil(analysisResult.rowCount / chunkSize)} parallel chunks
-                                                    </p>
-                                                </div>
-                                            )}
-
-                                            <div className="flex items-center justify-center gap-4">
-                                                <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-teal-500/10 border border-teal-500/20">
-                                                    <CheckCircle className="w-4 h-4 text-teal-400" />
-                                                    <span className="font-paragraph text-sm text-teal-300">File Selected</span>
+                                            <div className={`inline-flex items-center gap-3 bg-white/10 px-6 py-4 rounded-xl border border-white/10 ${mode === 'encrypt' ? 'shadow-[0_0_15px_rgba(168,85,247,0.2)] border-purple-500/30' : ''}`}>
+                                                <FileText className={`w-6 h-6 ${mode === 'encrypt' ? 'text-purple-400' : 'text-teal-400'}`} />
+                                                <div className="text-left">
+                                                    <h3 className="font-bold text-white text-sm">{file.name}</h3>
+                                                    <p className="text-xs text-gray-400">{(file.size / 1024).toFixed(0)} KB</p>
                                                 </div>
                                                 <button
-                                                    onClick={removeFile}
-                                                    className="p-2 rounded-full hover:bg-white/10 transition-colors text-gray-400 hover:text-white"
+                                                    type="button"
+                                                    onClick={removeFileHandler}
+                                                    className="ml-4 p-2 hover:bg-white/10 rounded-full transition-colors"
                                                 >
-                                                    <X className="w-5 h-5" />
+                                                    <X className="w-4 h-4 text-gray-400 hover:text-red-400" />
                                                 </button>
                                             </div>
+                                            {analysisResult && analysisResult.rowCount > 100 && (
+                                                <div className={`mt-6 p-4 rounded-xl border ${mode === 'encrypt' ? 'border-purple-500/20 bg-purple-500/5' : 'border-orange-500/20 bg-orange-500/5'}`}>
+                                                    <div className="flex items-center justify-center gap-2 text-sm mb-3">
+                                                        <Zap className={`w-4 h-4 ${mode === 'encrypt' ? 'text-purple-400' : 'text-orange-400'}`} />
+                                                        <span className={mode === 'encrypt' ? 'text-purple-400' : 'text-orange-400'}>
+                                                            Large File Detected ({analysisResult.rowCount} rows)
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center justify-center gap-4">
+                                                        <label className="text-xs text-gray-400">Rows per chunk:</label>
+                                                        <input
+                                                            type="number"
+                                                            value={chunkSize}
+                                                            onChange={(e) => dispatch(setChunkSize(Number(e.target.value) || 200))}
+                                                            min="50"
+                                                            max="5000"
+                                                            step="50"
+                                                            className={`w-24 px-3 py-2 rounded-lg text-center text-sm font-mono text-white bg-black/30 border focus:outline-none focus:ring-2 ${mode === 'encrypt' ? 'border-purple-500/30 focus:ring-purple-500/50' : 'border-orange-500/30 focus:ring-orange-500/50'}`}
+                                                        />
+                                                        <span className={`text-xs ${mode === 'encrypt' ? 'text-purple-400' : 'text-orange-400'}`}>
+                                                            = {Math.ceil(analysisResult.rowCount / chunkSize)} chunks
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </motion.div>
+
                                     ) : (
-                                        <motion.div
-                                            animate={dragActive ? { scale: 1.05 } : { scale: 1 }}
-                                            transition={{ duration: 0.2 }}
-                                        >
-                                            <div className="mx-auto mb-4 icon-box bg-transparent border-0"> {/* Override for upload icon if needed, or use standard */}
-                                                <Upload className="w-6 h-6 text-primary" /> {/* Slightly larger icon here? Or keep standard? features uses w-5 h-5 in icon-box. Let's stick to standard icon-box sized wrapper but maybe center content */}
-                                            </div>
-                                            <h3 className="font-heading text-xl font-semibold mb-2 text-white">Drop your CSV file here</h3>
-                                            <p className="font-paragraph text-muted-foreground mb-4">or click to browse</p>
-                                            <div className="flex items-center justify-center gap-4 text-sm text-muted-foreground font-paragraph">
-                                                <span className="flex items-center gap-1">
-                                                    <FileText className="w-4 h-4" />
-                                                    CSV, TXT up to 10MB
-                                                </span>
-                                                <span className="flex items-center gap-1">
-                                                    <Lock className="w-4 h-4" />
-                                                    End-to-end encrypted
-                                                </span>
-                                            </div>
-                                        </motion.div>
+                                        <div className="text-center space-y-4">
+                                            <span className="inline-flex items-center gap-2 text-lg text-gray-500 border border-white/10 px-6 py-3 rounded-full bg-white/5">
+                                                <FileText className="w-5 h-5" /> CSV, TXT up to 1GB
+                                            </span>
+                                            <span className="inline-flex items-center gap-2 text-lg text-gray-500 border border-white/10 px-6 py-3 rounded-full bg-white/5 ml-3">
+                                                <Lock className="w-5 h-5" /> End-to-end encrypted
+                                            </span>
+                                        </div>
                                     )}
                                 </AnimatePresence>
                             </div>
-                        </div>
+                        </form>
 
-                        <div className="grid md:grid-cols-2 gap-8">
-                            {/* 2. Auto-Detection Settings Card */}
-                            <div className="glass-card p-10">
-                                <h3 className="font-heading text-xl font-semibold mb-6 flex items-center gap-3 text-white">
-                                    <div className="icon-box w-10 h-10 rounded-lg"> {/* Slightly smaller icon box for header */}
-                                        <FileText className="w-5 h-5 text-primary" />
-                                    </div>
+                        {/* 2. Auto-Detection Settings Card */}
+                        <div className={`border border-white/10 rounded-2xl bg-[#0A0F13] overflow-hidden ${mode === 'encrypt' ? 'shadow-[0_0_30px_rgba(168,85,247,0.05)] border-purple-500/20 box-border' : ''}`}>
+                            <div className="p-8 border-b border-white/5">
+                                <h3 className={`font-heading text-2xl font-bold flex items-center gap-3 ${mode === 'encrypt' ? 'text-purple-400' : 'text-teal-400'}`}>
+                                    <Sparkles className="w-6 h-6" />
                                     Auto-Detection
                                 </h3>
-                                <div className="space-y-4">
-                                    {detections.map((detection, index) => (
-                                        <div
-                                            key={detection.label}
-                                            className="flex items-center justify-between py-3 px-4 border border-white/5 rounded-xl bg-black/20 hover:border-teal-500/30 transition-colors"
-                                        >
-                                            <div className="flex items-center gap-4">
-                                                <detection.icon className="w-4 h-4 text-gray-400" />
-                                                <span className="font-paragraph text-sm font-medium text-gray-200">{detection.label}</span>
-                                            </div>
+                            </div>
+                            <div className="divide-y divide-white/5">
+                                {detectionTypes.map((type, index) => (
+                                    <div
+                                        key={type.label}
+                                        className="flex items-center justify-between py-4 px-6 hover:bg-white/[0.02] transition-colors"
+                                    >
+                                        <div className="flex items-center gap-6">
+                                            <type.icon className="w-6 h-6 text-gray-400" />
+                                            <span className="font-paragraph text-lg text-gray-200">{type.label}</span>
+                                        </div>
+                                        <div className="flex items-center gap-4">
+                                            <span className={`text-[10px] font-bold tracking-wider ${mode === 'encrypt' ? 'text-purple-500' : 'text-teal-500'}`}>AUTO</span>
                                             <Switch
-                                                checked={detection.enabled}
-                                                onCheckedChange={() => toggleDetection(index)}
+                                                checked={detections[index]?.enabled ?? true}
+                                                onCheckedChange={() => handleToggleDetection(index)}
+                                                mode={mode}
                                             />
                                         </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* 3. Enterprise Security Card */}
-                            <div className="glass-card p-10 flex flex-col h-full">
-                                <h3 className="font-heading text-xl font-semibold mb-6 flex items-center gap-3 text-white">
-                                    <div className="icon-box w-10 h-10 rounded-lg">
-                                        <Shield className="w-5 h-5 text-primary" />
                                     </div>
-                                    Enterprise Security
-                                </h3>
-                                <div className="space-y-4 flex-1">
-                                    {securityFeatures.map((feature) => (
-                                        <div
-                                            key={feature.label}
-                                            className="flex items-center gap-4 p-4 border border-white/5 rounded-xl bg-black/20"
-                                        >
-                                            <feature.icon className="w-5 h-5 text-primary" />
-                                            <span className="font-paragraph text-sm font-medium text-gray-200">{feature.label}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                                <div className="mt-8 pt-6 border-t border-white/10">
-                                    <p className="font-heading text-xs text-gray-500 mb-4 font-bold tracking-wider uppercase">Certifications</p>
-                                    <div className="flex gap-2 flex-wrap">
-                                        {['SOC 2', 'ISO 27001', 'HIPAA'].map(badge => (
-                                            <span key={badge} className="px-3 py-1.5 rounded-lg border border-teal-500/20 text-[10px] font-mono font-medium text-teal-400 bg-teal-500/5">
-                                                {badge}
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
+                                ))}
                             </div>
                         </div>
 
                         {/* CTA Action */}
-                        <motion.div
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="flex justify-center pt-8"
-                        >
+                        <motion.div>
                             <button
                                 onClick={handleSubmit}
+                                type="submit"
                                 disabled={!file || processing}
-                                className={`group relative flex items-center gap-3 px-10 py-4 rounded-full text-lg font-bold transition-all duration-300
-                                ${!file || processing
-                                        ? 'bg-muted text-muted-foreground cursor-not-allowed'
-                                        : 'bg-primary text-primary-foreground hover:shadow-[0_0_30px_rgba(45,212,191,0.3)] hover:-translate-y-1'
+                                className={`w-full group relative flex items-center justify-center gap-3 py-8 rounded-2xl text-2xl font-bold transition-all duration-300 shadow-lg
+                                    ${!file || processing
+                                        ? 'bg-white/5 text-gray-500 border border-white/5 cursor-not-allowed'
+                                        : (mode === 'encrypt'
+                                            ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:shadow-purple-500/25'
+                                            : 'bg-gradient-to-r from-teal-500 to-emerald-500 text-black hover:shadow-teal-500/25') + ' hover:shadow-2xl hover:-translate-y-0.5'
                                     }`}
                             >
                                 {processing ? (
-                                    <Loader2 className="w-6 h-6 animate-spin" />
+                                    <Loader2 className="w-8 h-8 animate-spin" />
                                 ) : (
-                                    <Zap className="w-6 h-6 fill-current" />
+                                    <Shield className="w-8 h-8 fill-current opacity-80" />
                                 )}
-
-                                {processing ? 'Processing Securely...' : 'Analyze & Mask PII'}
-
-                                {!processing && (
-                                    <Sparkles className="w-5 h-5 text-primary-foreground/70" />
-                                )}
+                                {processing ? 'Processing...' : (mode === 'encrypt' ? 'Secure & Encrypt Data' : 'Secure & Mask Data')}
                             </button>
+
+                            <div className="mt-6 flex justify-center gap-6 opacity-50 grayscale hover:grayscale-0 transition-all duration-500">
+                                {['Scalable', 'No Persistence', 'Secure'].map(badge => (
+                                    <span key={badge} className="text-[10px] font-mono tracking-widest text-teal-500/80 border-b border-teal-500/20 pb-0.5">
+                                        {badge}
+                                    </span>
+                                ))}
+                            </div>
                         </motion.div>
                     </motion.div>
                 </div>

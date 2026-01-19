@@ -5,23 +5,23 @@ const Features = () => {
     const features = [
         {
             icon: Zap,
-            title: 'Instant Detection',
-            description: 'AI-powered pattern matching identifies PII in milliseconds across thousands of rows.',
+            title: 'High-Performance Detection',
+            description: 'Optimized regex pattern matching identifies PII in milliseconds, capable of handling lakhs of rows.',
         },
         {
             icon: Lock,
-            title: 'Privacy First',
-            description: 'Your data never leaves your browser. Everything is processed locally on your device.',
+            title: 'Secure Stream Processing',
+            description: 'Data is streamed to the backend in chunks, masked in memory, and never stored permanently.',
         },
         {
             icon: Shield,
-            title: 'Multiple PII Types',
-            description: 'Detects emails, phones, Aadhaar, PAN, credit cards, names, and addresses.',
+            title: 'Indian PII Support',
+            description: 'Specialized detection for Aadhaar, PAN, +91 phones, and other Indian data formats.',
         },
         {
             icon: Settings,
-            title: 'Flexible Masking',
-            description: 'Choose from partial, full, or hash-based masking to meet compliance needs.',
+            title: 'Memory Efficient',
+            description: 'Chunk-based architecture ensures stability even when processing massive CSV files.',
         },
         {
             icon: Eye,
@@ -30,8 +30,8 @@ const Features = () => {
         },
         {
             icon: Download,
-            title: 'One-Click Export',
-            description: 'Download your anonymized CSV instantly, ready for sharing or analysis.',
+            title: 'Compliance Ready',
+            description: 'Aligns with data minimization principles for GDPR and DPDP regulations.',
         },
     ]
 

@@ -2,9 +2,13 @@ import axios from 'axios';
 
 const API_URL = 'http://localhost:8000';
 
-export const maskCsv = async (file) => {
+export const maskCsv = async (file, maskedTypes = null, processingMode = 'mask') => {
     const formData = new FormData();
     formData.append('file', file);
+    if (maskedTypes) {
+        formData.append('masked_types', maskedTypes.join(','));
+    }
+    formData.append('processing_mode', processingMode);
 
     const response = await axios.post(`${API_URL}/mask`, formData, {
         headers: {
@@ -27,11 +31,13 @@ export const analyzeCsv = async (file) => {
     return response.data;
 };
 
-export const maskSplit = async (fileId, chunkSize, originalFilename) => {
+export const maskSplit = async (fileId, chunkSize, originalFilename, maskedTypes = null, processingMode = 'mask') => {
     const response = await axios.post(`${API_URL}/mask-split`, {
         file_id: fileId,
         chunk_size: chunkSize,
-        original_filename: originalFilename
+        original_filename: originalFilename,
+        masked_types: maskedTypes,
+        processing_mode: processingMode
     });
     return response.data;
 };

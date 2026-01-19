@@ -34,7 +34,7 @@ const Hero = () => {
                     <div className="inline-flex items-center gap-3 px-6 py-3 rounded-full border border-teal-500/15 bg-teal-500/5">
                         <Lock className="w-4 h-4 text-teal-400" />
                         <span className="text-sm font-medium text-gray-300 tracking-wide">
-                            100% Secure Processing
+                            Enterprise-Grade Privacy
                         </span>
                     </div>
                 </motion.div>
@@ -57,8 +57,7 @@ const Hero = () => {
                     transition={{ duration: 0.8, delay: 0.2 }}
                     className="text-lg sm:text-xl text-gray-400 max-w-[600px] mx-auto mb-14 leading-relaxed font-light"
                 >
-                    Instantly detect and mask personal information in CSV files.
-                    Emails, phone numbers, Aadhaar, PAN—all anonymized in seconds.
+                    Scalable PII detection for enterprise CSVs. Process millions of rows with memory-efficient streaming and parallel chunking.
                 </motion.p>
 
                 {/* CTA Button */}
@@ -71,7 +70,7 @@ const Hero = () => {
                     <Link to="/upload">
                         <button className="cta-primary group">
                             <Shield className="w-5 h-5" />
-                            Get Started — It's Free
+                            Get Started
                             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                         </button>
                     </Link>
@@ -85,9 +84,9 @@ const Hero = () => {
                     className="flex flex-wrap justify-center gap-4 mb-20"
                 >
                     {[
-                        { icon: Zap, label: 'Instant Detection' },
-                        { icon: Lock, label: 'Privacy First' },
-                        { icon: Eye, label: 'Preview Before Export' },
+                        { icon: Zap, label: 'Parallel Processing' },
+                        { icon: Lock, label: 'Memory Efficient' },
+                        { icon: Eye, label: 'Streaming' },
                     ].map((feature, idx) => (
                         <div key={idx} className="feature-badge">
                             <feature.icon className="w-4 h-4 text-teal-400" />

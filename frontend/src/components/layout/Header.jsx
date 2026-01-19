@@ -1,10 +1,12 @@
 import { Link, useLocation } from 'react-router-dom'
 import { Shield, Menu, X } from 'lucide-react'
-import { useState } from 'react'
+import { useSelector, useDispatch } from 'react-redux'
 import { motion, AnimatePresence } from 'framer-motion'
+import { toggleMenu, closeMenu } from '../../store/uiSlice'
 
 export default function Header() {
-    const [isMenuOpen, setIsMenuOpen] = useState(false)
+    const isMenuOpen = useSelector((state) => state.ui.isMenuOpen)
+    const dispatch = useDispatch()
     const location = useLocation()
 
     const navLinks = [
@@ -16,7 +18,7 @@ export default function Header() {
     const isActive = (href) => location.pathname === href
 
     return (
-        <header className="fixed top-0 left-0 right-0 z-50 flex items-center h-24 px-6 md:px-12 transition-all duration-300">
+        <header className="fixed top-0 left-0 right-0 z-50 flex items-center h-24 px-6 md:px-12 transition-all duration-300 bg-[#0a1212]/80 backdrop-blur-md border-b border-white/5">
             <div className="w-full max-w-7xl mx-auto flex items-center justify-between">
                 {/* Logo */}
                 <Link to="/" className="flex items-center gap-3 group">
@@ -34,7 +36,7 @@ export default function Header() {
                         <Link
                             key={link.href}
                             to={link.href}
-                            className={`text-base font-medium transition-all duration-300 relative py-1 ${isActive(link.href)
+                            className={`font-paragraph text-sm font-medium tracking-wide transition-all duration-300 relative py-1 ${isActive(link.href)
                                 ? 'text-teal-400'
                                 : 'text-gray-400 hover:text-white'
                                 }`}
@@ -63,7 +65,7 @@ export default function Header() {
                 {/* Mobile Menu Button */}
                 <button
                     className="md:hidden p-2 text-gray-300 hover:text-white hover:bg-white/5 rounded-full transition-colors"
-                    onClick={() => setIsMenuOpen(!isMenuOpen)}
+                    onClick={() => dispatch(toggleMenu())}
                 >
                     {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
                 </button>
@@ -83,8 +85,8 @@ export default function Header() {
                                 <Link
                                     key={link.href}
                                     to={link.href}
-                                    onClick={() => setIsMenuOpen(false)}
-                                    className={`px-4 py-4 rounded-xl text-lg font-medium transition-colors flex items-center justify-between ${isActive(link.href)
+                                    onClick={() => dispatch(closeMenu())}
+                                    className={`px-4 py-4 rounded-xl font-heading text-lg font-medium transition-colors flex items-center justify-between ${isActive(link.href)
                                         ? 'bg-teal-500/10 text-teal-400'
                                         : 'text-gray-400 hover:bg-white/5 hover:text-white'
                                         }`}
@@ -96,7 +98,7 @@ export default function Header() {
                             <div className="h-px bg-white/5 my-2" />
                             <Link
                                 to="/upload"
-                                onClick={() => setIsMenuOpen(false)}
+                                onClick={() => dispatch(closeMenu())}
                             >
                                 <button className="w-full px-5 py-4 rounded-xl bg-teal-500 text-[#0a1212] font-bold text-lg hover:bg-teal-400 transition-colors">
                                     Get Started
